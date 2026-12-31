@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Booth Blitz — 45-Second Event Mini Game</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:radial-gradient(1000px 600px at 50% -10%,#2b4acb,#0b1026 60%);color:#fff;min-height:100vh;display:flex;align-items:center;justify-content:center}
+.wrap{width:min(960px,96vw);padding:20px}h1{margin:0;font-size:clamp(32px,6vw,64px);letter-spacing:.5px}.sub{opacity:.85;margin:6px 0 16px}
+.hud{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.pill{background:#ffffff1a;border:1px solid #ffffff33;border-radius:999px;padding:8px 14px;font-weight:700}
+#arena{position:relative;height:min(56vh,520px);background:#0e1738cc;border:2px solid #ffffff2a;border-radius:20px;overflow:hidden;touch-action:manipulation}
+.target{position:absolute;border:0;border-radius:50%;cursor:pointer;color:#08102a;font-weight:900;box-shadow:0 8px 24px #0008;animation:pop .18s ease-out}
+@keyframes pop{from{transform:scale(.4)}to{transform:scale(1)}}
+button.cta{background:#ffd23f;color:#111;border:0;border-radius:14px;padding:14px 22px;font-size:18px;font-weight:900;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}.card{height:86px;border-radius:14px;border:2px solid #ffffff33;background:#16245c;color:#fff;font-size:36px;cursor:pointer}.card.open{background:#ffd23f;color:#111}.card.done{background:#2ecc71;color:#fff;cursor:default}
+#msg{font-size:20px;font-weight:800;min-height:28px;margin:12px 0}small{opacity:.75}
+</style></head><body><div class="wrap">
+<h1>⚡ Booth Blitz</h1><p class="sub">45 seconds. Two rounds. One leaderboard. Built for a busy event booth — tap fast, remember faster.</p>
+<div class="hud"><span class="pill">⏱ <span id="time">45</span>s</span><span class="pill">⭐ Score <span id="score">0</span></span><span class="pill">🔥 Combo ×<span id="combo">1</span></span><span class="pill">Round <span id="round">Ready</span></span></div>
+<div id="msg">Press start — Round 1: hit targets as fast as you can!</div>
+<div id="arena"></div><div id="cards" class="grid" hidden></div>
+<p><button class="cta" id="start">▶ Start 45s game</button> <small>Touch / mouse friendly · No install · Local leaderboard only</small></p>
+<div id="board"></div>
+</div>
+<script>
+let score=0,combo=1,timeLeft=45,timer=null,spawnTimer=null,phase='idle',hits=0;
+const $=id=>document.getElementById(id),arena=$('arena');
+function setMsg(t){$('msg').textContent=t}
+function upd(){$('time').textContent=Math.max(0,timeLeft);$('score').textContent=score;$('combo').textContent=combo}
+function spawn(){
+ if(phase!=='targets')return;
+ const s=54+Math.random()*46,b=document.createElement('button');b.className='target';b.textContent=['⚡','🎯','★','◆'][Math.floor(Math.random()*4)];
+ b.style.cssText=`width:${s}px;height:${s}px;left:${Math.random()*(arena.clientWidth-s)}px;top:${Math.random()*(arena.clientHeight-s)}px;background:hsl(${Math.random()*360} 90% 65%);font-size:${s*.45}px`;
+ const born=Date.now();b.onclick=()=>{const fast=Math.max(0,900-(Date.now()-born));score+=Math.round((10+fast/30)*combo);combo=Math.min(8,combo+ (hits++%4===3?1:0));b.remove();upd();spawn()};
+ arena.appendChild(b);setTimeout(()=>{if(b.isConnected){b.remove();combo=1;upd()}},1100);
+}
+function memory(){
+ phase='memory';$('round').textContent='2 · Memory';arena.hidden=true;const box=$('cards');box.hidden=false;box.innerHTML='';
+ setMsg('Round 2: match the pairs before time runs out!');
+ const icons=['⚡','🎮','🏆','🎧','🚀','💎','🔥','⭐'];let deck=[...icons,...icons].sort(()=>Math.random()-.5),open=[],matched=0;
+ deck.forEach(icon=>{const c=document.createElement('button');c.className='card';c.textContent='?';c.onclick=()=>{if(c.classList.contains('open')||c.classList.contains('done')||open.length===2)return;c.textContent=icon;c.classList.add('open');open.push(c);
+  if(open.length===2){const[a,b]=open;if(a.textContent===b.textContent){a.className=b.className='card done';score+=80*combo;matched++;open=[];if(matched===8)finish()}else{combo=1;setTimeout(()=>{a.textContent=b.textContent='?';a.classList.remove('open');b.classList.remove('open');open=[]},650)}upd()}};box.appendChild(c)});
+}
+function finish(){
+ if(phase==='done')return;phase='done';clearInterval(timer);clearInterval(spawnTimer);arena.innerHTML='';$('cards').hidden=true;arena.hidden=false;
+ const name='Player';let lb=JSON.parse(localStorage.getItem('boothBlitz')||'[]');lb.push({name,score,date:new Date().toISOString().slice(0,10)});lb.sort((a,b)=>b.score-a.score);lb=lb.slice(0,5);localStorage.setItem('boothBlitz',JSON.stringify(lb));
+ $('round').textContent='Done';setMsg(`🏁 Time! Final score: ${score}. Share it: “I scored ${score} in Booth Blitz!”`);
+ $('board').innerHTML='<h3>🏆 Local leaderboard</h3>'+lb.map((x,i)=>`<div>${i+1}. ${x.name} — ${x.score} (${x.date})</div>`).join('');
+ $('start').textContent='↻ Play again';upd();
+}
+$('start').onclick=()=>{
+ score=0;combo=1;hits=0;timeLeft=45;phase='targets';$('round').textContent='1 · Reaction';arena.hidden=false;$('cards').hidden=true;arena.innerHTML='';$('board').innerHTML='';
+ setMsg('Round 1: hit targets fast — streaks raise your combo!');upd();spawn();spawn();
+ clearInterval(spawnTimer);spawnTimer=setInterval(()=>{if(arena.children.length<3)spawn()},700);
+ clearInterval(timer);timer=setInterval(()=>{timeLeft--;upd();if(timeLeft===22&&phase==='targets')memory();if(timeLeft<=0)finish()},1000);
+};
+upd();
+</script></body></html>
